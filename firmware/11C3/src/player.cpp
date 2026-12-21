@@ -29,7 +29,7 @@ void Player::readNext() {
   uint8_t hdr[4];
   if (_f.read(hdr, 4) != 4) { _hasNext = false; return; }  // 文件读完
   memcpy(&_nextTime, hdr, 4);
-  if (_f.read(_nextPayload, STREAM_PAYLOAD_LEN) != STREAM_PAYLOAD_LEN) { _hasNext = false; return; }
+  if (_f.read(_nextPayload, SCENE_BYTES) != SCENE_BYTES) { _hasNext = false; return; }
   _hasNext = true;
 }
 
@@ -123,29 +123,36 @@ void Player::tick() {
   }
 }
 
-void Player::sendPayload(const uint8_t* payload20) {
-  if (!payload20 || !_rf) return;
-  uint8_t scaled[STREAM_PAYLOAD_LEN];
-  if (_brightness >= 100) {
-    memcpy(scaled, payload20, STREAM_PAYLOAD_LEN);
-  } else {
-    for (int i = 0; i < 10; i++) {
-      uint8_t a = payload20[i * 2], b = payload20[i * 2 + 1];
-      uint8_t func = (a >> 4) & 0x0F;
-      uint8_t r = (uint8_t)((int)(a & 0x0F) * _brightness + 50) / 100;
-      uint8_t g = (uint8_t)((int)((b >> 4) & 0x0F) * _brightness + 50) / 100;
-      uint8_t bl = (uint8_t)((int)(b & 0x0F) * _brightness + 50) / 100;
-      scaled[i * 2]     = (uint8_t)((func << 4) | (r & 0x0F));
-      scaled[i * 2 + 1] = (uint8_t)(((g & 0x0F) << 4) | (bl & 0x0F));
-    }
-  }
-  _rf->sendFieldD8(scaled);
-  memcpy(_lastPayload, scaled, STREAM_PAYLOAD_LEN);
+// The CSV and Android color formats keep ten local channels. Each channel
+// addresses the corresponding D9 zone. A uniform scene needs one broadcast.
+void Player::sendPayload(const uint8_t* scene) {
+  if (!scene || !_rf) return;
+  if (scene != _lastPayload) memcpy(_lastPayload, scene, sizeof(_lastPayload));
   _hasLast = true;
+  bool uniform = true;
+  for (int i = 1; i < 10; ++i)
+    if (memcmp(scene, scene + 2*i, 2)) uniform = false;
+  for (int zone = 0; zone < (uniform ? 1 : 10); ++zone) {
+    uint8_t a = scene[2*zone], b = scene[2*zone+1];
+    uint8_t effect = a >> 4;
+    if (effect > 11) effect = 0;
+    uint8_t frame[EFFECT_FRAME_LEN] = {CMD_EFFECT};
+    frame[1] = (uniform ? 0 : 0x40) | (effect << 2);
+    frame[3] = zone;
+    frame[4] = (a & 15) * 17;
+    frame[5] = (b >> 4) * 17;
+    frame[6] = (b & 15) * 17;
+    frame[7] = _brightness;
+    if (!_brightness) {
+      frame[1] &= 0xC0;  // Rainbow and white flash ignore RGB, use solid black.
+      memset(frame + 4, 0, 3);
+    }
+    frame[11] = 0x96;
+    for (int i = 0; i < 11; ++i) frame[11] += frame[i];
+    _rf->sendFieldFrame(frame, sizeof(frame), 1, 250);
+  }
 }
 
 void Player::resendCurrent() {
-  if (_hasLast) {
-    _rf->sendFieldD8(_lastPayload);
-  }
+  if (_hasLast) sendPayload(_lastPayload);
 }

@@ -322,69 +322,6 @@ String BleService::handleCommand(const String& cmd) {
     ESP.restart();
     return "OK:rebooting";
   }
-  // ---- 通用 OOK 场控帧直发 ----
-  // RFC:<hex>         发送完整帧(校验字节由调用方附加)
-  // RFR:/RFG:/RFB:/RFW: 全区常亮红/绿/蓝/白   RFOFF: 全区熄灭
-  // RF:r,g,b          全区常亮指定色 (0-15)   RFF:r,g,b,f 带闪烁功能
-  {
-    String arg = c.substring(4);
-    if (c.startsWith("RFC:")) {
-      String hex = arg;
-      hex.replace(" ", "");
-      hex.replace(":", "");
-      if (hex.length() == 0 || hex.length() % 2) return "ERR:hex";
-      uint8_t buf[32];
-      size_t n = hex.length() / 2;
-      if (n > 24) return "ERR:too long";
-      for (size_t i = 0; i < n; i++) {
-        char hi = hex[i * 2], lo = hex[i * 2 + 1];
-        auto nib = [](char ch) -> int {
-          if (ch >= '0' && ch <= '9') return ch - '0';
-          if (ch >= 'a' && ch <= 'f') return ch - 'a' + 10;
-          if (ch >= 'A' && ch <= 'F') return ch - 'A' + 10;
-          return -1;
-        };
-        int h = nib(hi), l = nib(lo);
-        if (h < 0 || l < 0) return "ERR:hex";
-        buf[i] = (uint8_t)((h << 4) | l);
-      }
-      _rf->sendFieldFrame(buf, n, 6, 250);
-      return "OK:field";
-    }
-    if (c.startsWith("RFR:")) { _rf->sendFieldFrame((const uint8_t*)"\x00\xFF\xFF\xFF\x01\x00\x94", 7, 6, 250); return "OK:red"; }
-    if (c.startsWith("RFG:")) { _rf->sendFieldFrame((const uint8_t*)"\x00\xFF\xFF\xFF\x01\x01\x95", 7, 6, 250); return "OK:green"; }
-    if (c.startsWith("RFB:")) { _rf->sendFieldFrame((const uint8_t*)"\x00\xFF\xFF\xFF\x01\x02\x96", 7, 6, 250); return "OK:blue"; }
-    if (c.startsWith("RFW:")) { _rf->sendFieldFrame((const uint8_t*)"\x00\xFF\xFF\xFF\x01\x04\x98", 7, 6, 250); return "OK:white"; }
-    if (c.startsWith("RFOFF")) { _rf->sendFieldFrame((const uint8_t*)"\x00\xFF\xFF\xFF\x00\x00\x93", 7, 6, 250); return "OK:off"; }
-    if (c.startsWith("RFINV:")) {
-      // 诊断: 反相电平发射红色帧 (F113 DATA 极性测试)
-      _rf->sendFieldFrameInv((const uint8_t*)"\x00\xFF\xFF\xFF\x01\x00\x94", 7, 6, 250);
-      return "OK:inv-red";
-    }
-    if (c.startsWith("RF:")) {
-      // RF:r,g,b[,f]  -- 全区 16 色(调色板) + 可选闪烁状态
-      int c2 = arg.indexOf(',');
-      int c3 = arg.indexOf(',', c2 + 1);
-      if (c2 <= 0 || c3 <= 0) return "ERR:format r,g,b[,f]";
-      int r = arg.substring(0, c2).toInt() & 0x0F;
-      int g = arg.substring(c2 + 1, c3).toInt() & 0x0F;
-      int b = arg.substring(c3 + 1).toInt() & 0x0F;
-      int f = 1;
-      int c4 = arg.indexOf(',', c3 + 1);
-      if (c4 > 0) { f = arg.substring(c3 + 1, c4).toInt(); if (f < 0 || f > 6) f = 1; }
-      uint8_t frame[7] = {0x00, 0xFF, 0xFF, 0xFF, (uint8_t)f, 0x00, 0x00};
-      // 调色板映射: 16 色 LUT
-      static const uint8_t PAL[16] = {0,1,2,3,4,5,6,7,8,9,0xA,0xB,0xC,0xD,0xE,0xF};
-      // 直接按 4bit 调色板索引选择 (r,g,b 中任一个非零的候选):
-      // 简化: 支持预定义色板索引 0-15 通过 r 传入, g/b 可给 0
-      frame[5] = PAL[r & 0x0F];
-      uint8_t ck = 0x96;
-      for (int i = 0; i < 6; i++) ck = (uint8_t)(ck + frame[i]);
-      frame[6] = ck;
-      _rf->sendFieldFrame(frame, 7, 6, 250);
-      return "OK:field-rgb";
-    }
-  }
   if (c.startsWith("CARRIER")) {
     int ms = c.length() > 7 ? c.substring(8).toInt() : 500;
     bool ok = _rf->carrier((uint32_t)ms);
@@ -406,7 +343,7 @@ String BleService::handleCommand(const String& cmd) {
   }
   if (c.startsWith("COLOR:")) {
     // COLOR:0:15,15,0,0;1:2,15,8,0;...  (ch:func,r,g,b; 分号分隔)
-    uint8_t payload[STREAM_PAYLOAD_LEN] = {0};
+    uint8_t payload[SCENE_BYTES] = {0};
     String rest = c.substring(6);
     int from = 0;
     while (from < (int)rest.length()) {

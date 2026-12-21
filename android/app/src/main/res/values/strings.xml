@@ -30,7 +30,4 @@
     <string name="apply_color">选色</string>
     <string name="tianyi_palette">天依色盘</string>
     <string name="constant">常亮</string>
-    <string name="blink_1hz">1Hz 闪</string>
-    <string name="blink_2hz">2Hz 闪</string>
-    <string name="blink_4hz">4Hz 闪</string>
 </resources>

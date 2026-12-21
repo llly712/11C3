@@ -7,7 +7,7 @@
 
 // 节目二进制格式 (LittleFS 文件 /seq/NAME.bin):
 //   'L' 'F' 'C' '3' | u16 count | 重复 { u32 time_ms | 20B payload }
-struct SeqEntry { uint32_t time_ms; uint8_t payload[STREAM_PAYLOAD_LEN]; };
+struct SeqEntry { uint32_t time_ms; uint8_t payload[SCENE_BYTES]; };
 
 class Storage {
 public:

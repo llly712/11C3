@@ -38,8 +38,8 @@ private:
   uint32_t _startUs = 0, _pauseUs = 0;
   bool _hasNext = false;
   uint32_t _nextTime = 0;
-  uint8_t _nextPayload[STREAM_PAYLOAD_LEN];
-  uint8_t _lastPayload[STREAM_PAYLOAD_LEN];
+  uint8_t _nextPayload[SCENE_BYTES];
+  uint8_t _lastPayload[SCENE_BYTES];
   bool _hasLast = false;
   uint8_t _brightness = 100;
   uint32_t _resendMs = 1000;         // 播放中周期性重发当前帧, 0=关闭

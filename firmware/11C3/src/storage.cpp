@@ -118,7 +118,7 @@ String Storage::saveCsvAsPreset(const String& name, const String& csvText) {
   f.write((uint8_t*)&countPlaceholder, 2);
 
   String header;
-  uint8_t payload[STREAM_PAYLOAD_LEN];
+  uint8_t payload[SCENE_BYTES];
   uint16_t count = 0;
   int lineStart = 0;
   while (lineStart <= (int)csvText.length() && count < MAX_CSV_FRAMES) {
@@ -147,7 +147,7 @@ String Storage::saveCsvAsPreset(const String& name, const String& csvText) {
     if (!csvLineToPayload(line, header, payload)) { if (nl < 0) break; lineStart = nl + 1; continue; }
     uint32_t t = (uint32_t)cells[tcol].toInt();
     f.write((uint8_t*)&t, 4);
-    f.write(payload, STREAM_PAYLOAD_LEN);
+    f.write(payload, SCENE_BYTES);
     count++;
     if (nl < 0) break;
     lineStart = nl + 1;
@@ -206,7 +206,7 @@ bool Storage::appendCsvData(const String& chunk) {
 #endif
       continue; }
     if (_csvCount >= MAX_CSV_FRAMES) break;
-    uint8_t payload[STREAM_PAYLOAD_LEN];
+    uint8_t payload[SCENE_BYTES];
     if (!csvLineToPayload(line, _csvHeader, payload)) {
 #ifdef FIRMWARE_LOG
       if (_csvCount == 0) {
@@ -228,7 +228,7 @@ bool Storage::appendCsvData(const String& chunk) {
     if (tcol >= n) continue;
     uint32_t t = (uint32_t)cells[tcol].toInt();
     _csvFile.write((uint8_t*)&t, 4);
-    _csvFile.write(payload, STREAM_PAYLOAD_LEN);
+    _csvFile.write(payload, SCENE_BYTES);
     _csvCount++;
     if ((_csvCount & 0x3F) == 0) yield();   // 每 64 帧喂一次看门狗
   }

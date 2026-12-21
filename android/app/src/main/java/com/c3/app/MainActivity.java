@@ -59,12 +59,12 @@ public class MainActivity extends AppCompatActivity {
     private static final UUID CHR_UPLOAD = UUID.fromString("c3a50003-3e74-4b1e-b6f4-1a91f7080003");
     private static final UUID CHR_STATUS = UUID.fromString("c3a50004-3e74-4b1e-b6f4-1a91f7080004");
 
-    private static final String[] FUNCS = {"常亮", "1Hz 闪", "2Hz 闪", "4Hz 闪"};
+    private static final String[] FUNCS = {"常亮", "呼吸", "双闪", "彩虹"};
     private static final String[] PALETTE_NAMES = {
             "天依蓝", "浅天蓝", "深海蓝", "纯白",
             "薄荷绿", "暖黄", "樱粉", "薰衣紫"
     };
-    // 注意: 棒子(D8)每通道为 4bit(0-15), 只有取值为 17 的倍数时才能原样显示。
+    // 注意: 调色面板每通道为 4bit(0-15), 只有取值为 17 的倍数时才能原样显示。
     // 这里色盘全部用 17 的倍数, 保证「手机上看到的颜色 == 棒子显示的颜色」。
     private static final String[] PALETTE = {
             "#66CCFF", "#AADDFF", "#3399DD", "#FFFFFF",

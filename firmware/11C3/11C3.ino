@@ -7,7 +7,7 @@
 //   1) 独立播放: BLE/串口 上传 CSV 灯光序列 -> 保存到 Flash,
 //      脱离电脑按时间轴经 433MHz 播放
 //   2) 下位机: 电脑上位机经 Serial/BLE 连接,
-//      收到的 TLV STREAM 帧转发到 433MHz
+//      收到的 TLV D9 帧转发到 433MHz
 //   3) 按钮: 短按=播放/暂停  双击=下一节目  长按=亮度循环  超长按=恢复出厂
 // ============================================================
 #include <Arduino.h>
@@ -37,40 +37,50 @@ Adafruit_NeoPixel led(1, PIN_STATUS_LED, NEO_GRB + NEO_KHZ800);
 bool ledReady = false;
 #endif
 
-// ---- 433MHz 转发(来自 PC 的 STREAM 帧) ----
-static uint8_t lastFwd[STREAM_PAYLOAD_LEN];
-static size_t lastFwdLen = 0;
-// 最新帧覆盖缓冲: PC 帧只记录最新一帧, 由主循环空闲时发射, 避免堆积/越播越落后
-static uint8_t pendingFwd[STREAM_PAYLOAD_LEN];
-static volatile bool pendingFwdFlag = false;
-// 实时发送的相位轮换 (2->1->0), 避免同一相位被接收端当重复帧丢弃
-static const uint8_t kFwdPhases[3] = {2, 1, 0};
-static uint8_t fwdPhaseIdx = 0;
+static QueueHandle_t effectQueue;
 
 // ---- 433 协议穷举扫描状态 ----
 static bool scanActive = false;
 static uint8_t scanBaudIdx = 0, scanModeIdx = 0, scanPreIdx = 0, scanTplIdx = 0;
 static uint32_t scanLast = 0;
 
+static uint8_t effectChecksum(const uint8_t *frame) {
+  uint8_t sum = 0x96;
+  for (int i = 0; i < EFFECT_FRAME_LEN - 1; ++i) sum += frame[i];
+  return sum;
+}
+
+static const char *queueEffect(const uint8_t *frame) {
+  if (frame[0] != CMD_EFFECT || frame[11] != effectChecksum(frame)) return "ERR:checksum";
+  if ((frame[1] >> 6) == 3 || (frame[1] & 3) || ((frame[1] >> 2) & 15) > 11 ||
+      frame[7] > 100 || (frame[8] & 15) > 1) return "ERR:fields";
+  if (player.state() == Player::PLAYING) return "ERR:playing";
+  return effectQueue && xQueueSend(effectQueue, frame, 0) == pdTRUE ? "OK:queued" : "ERR:busy";
+}
+
+static const char *parseEffect(const String& line) {
+  uint8_t frame[EFFECT_FRAME_LEN] = {};
+  unsigned digits = 0;
+  for (unsigned i = 3; i < line.length(); ++i) {
+    char c = line[i];
+    if (c == ' ' || c == '\t') continue;
+    if (!isxdigit((unsigned char)c) || digits >= 24) return "ERR:hex";
+    unsigned value = c <= '9' ? c - '0' : (c | 32) - 'a' + 10;
+    frame[digits / 2] |= value << (digits % 2 ? 0 : 4);
+    ++digits;
+  }
+  return digits == 24 ? queueEffect(frame) : "ERR:length";
+}
+
 void forwardTlv(uint8_t cmd, const uint8_t* payload, uint8_t plen) {
-  if (cmd != CMD_STREAM) {
-    // AUTH 等控制帧只记录, 不转发到空口
-#ifdef FIRMWARE_LOG
-    Serial.printf("[auth] cmd=0x%02X len=%u\n", cmd, plen);
-#endif
+  if (cmd == CMD_EFFECT) {
+    if (plen != EFFECT_PAYLOAD_LEN) return;
+    uint8_t frame[EFFECT_FRAME_LEN] = {CMD_EFFECT};
+    memcpy(frame + 1, payload, plen);
+    frame[11] = effectChecksum(frame);
+    queueEffect(frame);
     return;
   }
-  if (plen != STREAM_PAYLOAD_LEN) return;
-  // 独立播放进行中: PC 帧让位
-  if (player.state() == Player::PLAYING) return;
-
-  // 去重: 相同帧跳过 (UDP 重复发送/重连重发)
-  if (plen == lastFwdLen && memcmp(payload, lastFwd, plen) == 0) return;
-  memcpy(lastFwd, payload, plen);
-  lastFwdLen = plen;
-  // 只记录最新帧, 不在此处阻塞发射; 旧帧被直接覆盖丢弃 (发不出去就丢, 永远发最新的)
-  memcpy(pendingFwd, payload, plen);
-  pendingFwdFlag = true;
 }
 
 // ---- 串口文本命令(上位机上传/控制) ----
@@ -101,6 +111,10 @@ void handleSerialByte(uint8_t b) {
     serialLine = "";
     line.trim();
     if (line.length() == 0) return;
+    if (line.startsWith("D9:")) {
+      Serial.println(parseEffect(line));
+      return;
+    }
     if (line.startsWith("UP:")) {
       String r = ble.handleUpload(line);   // 通过 BLE 上传状态机 beginCsvWrite
 #ifdef FIRMWARE_LOG
@@ -344,6 +358,7 @@ void setup() {
   player.begin(&storage, &rf);
 
   // 串口/上传等解析器
+  effectQueue = xQueueCreate(8, EFFECT_FRAME_LEN);
   serialParser.setCallback(forwardTlv);
   ble.begin(&storage, &player, &rf, forwardTlv);
 #if ENABLE_WIFI
@@ -399,16 +414,17 @@ void loop() {
   // 串口: 二进制 TLV 直接喂解析器; 文本行走命令
   while (Serial.available()) {
     uint8_t b = (uint8_t)Serial.read();
-    serialParser.feed(b);
-    handleSerialByte(b);
+    static uint32_t lastByte;
+    if (serialParser.inFrame() && millis() - lastByte > 500) serialParser.reset();
+    lastByte = millis();
+    if (serialParser.inFrame() || b == TLV_HEAD0) serialParser.feed(b);
+    else handleSerialByte(b);
   }
 
-  // 最新帧优先: 空闲时把最新的 PC 帧发出去 (每次1帧, 相位轮换 2/1/0)
-  // 单帧 ~130ms, 更新率可达 ~7.6 次/秒, 延迟低且尽量不吞帧
-  if (pendingFwdFlag && !rf.busy() && player.state() != Player::PLAYING) {
-    pendingFwdFlag = false;
-    rf.sendFieldD8Phase(pendingFwd, kFwdPhases[fwdPhaseIdx]);
-    fwdPhaseIdx = (uint8_t)((fwdPhaseIdx + 1) % 3);
+  if (effectQueue && !rf.busy() && player.state() != Player::PLAYING) {
+    uint8_t effect[EFFECT_FRAME_LEN];
+    if (xQueueReceive(effectQueue, effect, 0) == pdTRUE)
+      rf.sendFieldFrame(effect, sizeof(effect), 1, 250);
   }
 
   player.tick();

@@ -23,16 +23,6 @@ bool looks_like_tlv(const uint8_t* data, size_t len) {
   return len >= 6 && data[0] == TLV_HEAD0 && data[1] == TLV_HEAD1 && data[len - 1] == TLV_TAIL;
 }
 
-void decode_stream_payload(const uint8_t* p, ChVal out[10]) {
-  for (int i = 0; i < 10; i++) {
-    uint8_t a = p[i * 2], b = p[i * 2 + 1];
-    out[i].func = (a >> 4) & 0x0F;
-    out[i].r    = a & 0x0F;
-    out[i].g    = (b >> 4) & 0x0F;
-    out[i].b    = b & 0x0F;
-  }
-}
-
 void TlvParser::reset() {
   _st = S_HEAD0; _len = 0; _idx = 0; _cmd = 0;
 }
