@@ -105,12 +105,105 @@ class Ble(context:Context) {
         current.update { it.copy(scanning=false) }
     }
 
+    private var wifiSocket:java.net.Socket?=null
+    internal var lastIp=prefs.getString("txIp","192.168.4.1")!!
+        private set
+    internal var lastCode=""
+        private set
+
+    fun connectWifi(host:String,code:String){
+        val ip=runCatching { NetProtocol.address(host) }.getOrNull()
+        if(ip==null || !NetProtocol.validCode(code)){ report("请检查局域网地址和连接码");return }
+        reset()
+        val ticket=generation
+        lastIp=host
+        val cm=ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        val wifi=cm.allNetworks.firstOrNull {
+            cm.getNetworkCapabilities(it)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI)==true
+        }
+        if(wifi==null){report("请先将手机连接到发射板热点或同一路由器");return}
+        session=scope.launch {
+            for(attempt in 0..2){
+                if(ticket!=generation)return@launch
+                current.value=StickState(name="11C3 发射板",address=host,status=if(attempt==0)"正在连接 Wi-Fi" else "正在重连 Wi-Fi")
+                val socket=java.net.Socket()
+                wifiSocket=socket
+                val frames=Channel<Output>(Channel.CONFLATED)
+                var verified=false
+                var retry=false
+                try{
+                    val radio=withContext(Dispatchers.IO){
+                        wifi.bindSocket(socket)
+                        socket.soTimeout=3500
+                        socket.tcpNoDelay=true
+                        socket.connect(java.net.InetSocketAddress(ip,32712),4000)
+                        WifiLink(socket,code).also{it.exchange()}
+                    }
+                    if(ticket!=generation)return@launch
+                    lastCode=code
+                    prefs.edit().putString("txIp",host).remove("address").apply()
+                    colors=frames
+                    verified=true
+                    current.update { it.copy(tx=true,wireless=true,ready=true,status="Wi-Fi 已连接",network=host) }
+                    withContext(Dispatchers.IO){
+                        while(isActive){
+                            val data=withTimeoutOrNull(1800){frames.receive()}?.txData
+                            val start=SystemClock.elapsedRealtime()
+                            if(data==null)radio.exchange() else radio.exchange(data)
+                            delay((110-(SystemClock.elapsedRealtime()-start)).coerceAtLeast(0))
+                        }
+                    }
+                }catch(e:CancellationException){throw e}
+                catch(e:Exception){
+                    if(ticket!=generation)return@launch
+                    retry=attempt<2 && (verified || attempt>0) && e !is IllegalStateException
+                    val reason=when{
+                        e is IllegalStateException -> e.message
+                        verified -> "Wi-Fi 连接中断"
+                        else -> "连接失败，请检查 Wi-Fi、发射板地址和连接码"
+                    }
+                    current.value=StickState(error=if(retry)null else reason)
+                }finally{
+                    if(ticket==generation){colors=null;wifiSocket=null}
+                    frames.close()
+                    runCatching{socket.close()}
+                }
+                if(!retry)break
+                delay(1200)
+            }
+        }
+    }
+    fun configureNetwork(lines:List<String>,code:String){
+        val link=active
+        if(!current.value.tx || current.value.wireless || current.value.savingNet)return
+        val ticket=generation
+        current.update{it.copy(savingNet=true)}
+        scope.launch {
+            try{
+                if(link==null){
+                    check(current.value.simulated)
+                    delay(450)
+                    val demoMode=lines.getOrNull(1)?.getOrNull(4)
+                    current.update{it.copy(network=when(demoMode){'1'->"W1:192.168.4.1";'2'->"W2:192.168.1.26";else->"W0:0.0.0.0"})}
+                }else{
+                    val status=link.network(lines)
+                    if(ticket!=generation)return@launch
+                    lastCode=if(lines.first()=="NETOFF")"" else code
+                    current.update{it.copy(network=status)}
+                }
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){if(ticket==generation)report(e.message?:"配网失败")}
+            finally{if(ticket==generation)current.update{it.copy(savingNet=false)}}
+        }
+    }
     fun resume() {
         if(session?.isActive==true || current.value.simulated || !allowed) return
         prefs.getString("address",null)?.let { connect(it) }
     }
     private fun reset() {
         generation++
+        runCatching{wifiSocket?.close()}
+        wifiSocket=null
         stopScan()
         findTimeout?.cancel()
         session?.cancel()
@@ -122,6 +215,8 @@ class Ble(context:Context) {
         current.value=StickState()
     }
     fun disconnect() {
+        lastCode=""
+        lastIp="192.168.4.1"
         prefs.edit().clear().apply()
         reset()
     }
@@ -131,7 +226,7 @@ class Ble(context:Context) {
     }
     fun simulateTx(){
         reset()
-        current.value=StickState(name="模拟发射板",address="tx-demo",status="模拟设备",simulated=true,ready=true,tx=true,rssi=-45)
+        current.value=StickState(name="模拟发射板",address="tx-demo",network="W0:0.0.0.0",status="模拟设备",simulated=true,ready=true,tx=true,rssi=-45)
     }
     fun simulate() {
         reset()
@@ -183,6 +278,17 @@ class Ble(context:Context) {
                     current.update { it.copy(ready=true,status="已连接",error=null) }
                     coroutineScope {
                         if(!link.transmitter) launch { syncScenes() }
+                        else if(link.hasNetwork) launch {
+                            while(isActive){
+                                val status=link.network()
+                                if(active===link){
+                                    val host=status.substringAfter(':')
+                                    if(host!="0.0.0.0") lastIp=host
+                                    current.update{it.copy(network=status)}
+                                }
+                                delay(if(status.endsWith(":0.0.0.0") && !status.startsWith("W0"))2000 else 8000)
+                            }
+                        }
                         launch {
                             for(frame in queue) {
                                 val snapshot=current.value

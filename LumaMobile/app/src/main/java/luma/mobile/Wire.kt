@@ -10,6 +10,7 @@ data class StickState(
     val rf:Boolean=false, val power:Boolean=false, val brightness:Int=100,
     val rgb:Int=0x66CCFF, val preset:Int=-1, val motor:Boolean=false,
     val low:Boolean=false, val finding:Boolean=false, val epoch:Long=0,
+    val wireless:Boolean=false,val network:String="",val savingNet:Boolean=false,
     val tx:Boolean=false,val target:TxTarget=TxTarget(),val effect:Int=0,
     val scenes:Map<Int,ByteArray> = emptyMap()
 )

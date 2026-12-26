@@ -1,4 +1,17 @@
 #include "ble_service.h"
+#include "wifi_ap.h"
+
+class NetWriteCb : public NimBLECharacteristicCallbacks {
+public:
+  explicit NetWriteCb(BleService* svc): service(svc) {}
+  void onWrite(NimBLECharacteristic* c, NimBLEConnInfo& info) override {
+    if(!info.isEncrypted()){service->notify("NET:secure");return;}
+    std::string v=c->getValue();
+    service->notify(wifi.command(String(v.c_str(),v.size()),false).c_str());
+  }
+private:
+  BleService* service;
+};
 
 class LumaWriteCb : public NimBLECharacteristicCallbacks {
 public:
@@ -48,6 +61,7 @@ public:
     _svc->notify("CONNECTED");
   }
   void onDisconnect(NimBLEServer* s, NimBLEConnInfo& ci, int reason) override {
+    wifi.clearBle();
     NimBLEDevice::startAdvertising();
   }
 private:
@@ -86,6 +100,7 @@ void BleService::begin(Storage* storage, Player* player, RmtOok* rf,
   upChr->setCallbacks(new UploadWriteCb(this));
   _statusChr = ctrl->createCharacteristic(
       BLE_CHR_STATUS, NIMBLE_PROPERTY::NOTIFY);
+  ctrl->createCharacteristic(BLE_CHR_NET, NIMBLE_PROPERTY::WRITE | NIMBLE_PROPERTY::WRITE_ENC)->setCallbacks(new NetWriteCb(this));
   ctrl->start();
 
   // ---- 广播 ----
@@ -195,6 +210,7 @@ String BleService::handleUploadSync(const String& line) {
 String BleService::handleCommand(const String& cmd) {
   String c = cmd;
   c.trim();
+  if(c=="NET?") return wifi.command(c,false);
   if (c == "PLAY") {
     _player->toggle();
     if (_player->state() == Player::IDLE) return "ERR:no preset";
@@ -259,9 +275,7 @@ String BleService::handleCommand(const String& cmd) {
                  ";inv=" + String(_st->getRfInvert() ? 1 : 0) +
                  ";bright=" + String(_st->getBrightness()) +
                  ";loop=" + String(_st->getLoopPlay() ? 1 : 0);
-#if ENABLE_WIFI
-    out += ";ssid=" + _st->getStaSsid() + ";ap=" + _st->getApPass();
-#endif
+
     return out;
   }
   if (c.startsWith("RFBAUD:")) {
@@ -298,25 +312,7 @@ String BleService::handleCommand(const String& cmd) {
     _st->setLoopPlay(v == 1);
     return "OK:loop " + String(v);
   }
-#if ENABLE_WIFI
-  if (c.startsWith("SETAP:")) {
-    String p = c.substring(6);
-    if (p.length() < 8 || p.length() > 32) return "ERR:pass 8-32 chars";
-    _st->setApPass(p);
-    return "OK:ap pass saved (reboot to apply)";
-  }
-  if (c.startsWith("SETSTA:")) {
-    // SETSTA:ssid;pass
-    int semi = c.indexOf(';', 7);
-    if (semi <= 7) return "ERR:format SETSTA:ssid;pass";
-    String ssid = c.substring(7, semi);
-    String pass = c.substring(semi + 1);
-    if (ssid.length() == 0 || ssid.length() > 32) return "ERR:ssid 1-32 chars";
-    _st->setStaSsid(ssid);
-    _st->setStaPass(pass);
-    return "OK:sta saved (reboot to apply)";
-  }
-#endif
+
   if (c == "REBOOT") {
     delay(100);
     ESP.restart();

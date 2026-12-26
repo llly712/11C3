@@ -60,7 +60,7 @@ private val effects=listOf("常亮","呼吸","双闪","彩虹","心跳","慢闪"
                         Text(s.name,Modifier.weight(1f,false),fontSize=21.sp,fontWeight=FontWeight.Bold,maxLines=1)
                         Icon(Icons.Rounded.ExpandMore,"切换设备")
                     }
-                    Text(if(s.simulated)"模拟设备" else "发射板 · 已连接",fontSize=13.sp,color=MaterialTheme.colorScheme.primary)
+                    Text(if(s.simulated)"模拟设备" else if(s.wireless)"Wi-Fi · 已连接" else "蓝牙 · 已连接",fontSize=13.sp,color=MaterialTheme.colorScheme.primary)
                 }
                 TargetPicker(ble,s,player)
             }
@@ -102,13 +102,14 @@ private val effects=listOf("常亮","呼吸","双闪","彩虹","心跳","慢闪"
 @Composable fun TxSettings(ble:Ble,s:StickState,player:Player,pick:()->Unit){
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),verticalArrangement=Arrangement.spacedBy(16.dp)){
         Text("发射板设置",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
-        ListItem({Text(s.name)},supportingContent={Text(s.status)},trailingContent={Text("${s.rssi} dBm")},modifier=Modifier.clickable(onClick=pick))
+        ListItem({Text(s.name)},supportingContent={Text(s.status)},trailingContent={Text(if(s.wireless)"Wi-Fi" else "${s.rssi} dBm")},modifier=Modifier.clickable(onClick=pick))
         HorizontalDivider()
         Row(verticalAlignment=Alignment.CenterVertically){
             Text("控制范围",Modifier.weight(1f))
             TargetPicker(ble,s,player)
         }
         Text("切换范围会暂停发送，原范围的灯棒保持上次效果。",color=MaterialTheme.colorScheme.onSurfaceVariant)
+        NetworkSettings(ble,s,player)
         Text("灯谱由手机实时发送。发射板没有灯棒回执，实际灯色请以现场为准。",color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(pick,Modifier.fillMaxWidth()){Text("切换设备")}
     }

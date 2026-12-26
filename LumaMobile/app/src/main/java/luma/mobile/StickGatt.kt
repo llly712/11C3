@@ -51,7 +51,7 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
         if(status==0 && d.uuid==cccd) callbacks.trySend(3) else abort("订阅失败")
     }
     override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,status:Int) {
-        if(status==0 && (c.uuid==command.uuid || transmitter && c.uuid==txFrame)) callbacks.trySend(4) else abort("蓝牙写入失败")
+        if(status==0 && (c.uuid==command.uuid || transmitter && (c.uuid==txFrame || c.uuid==ctrl(5)))) callbacks.trySend(4) else abort("蓝牙写入失败")
     }
     override fun onReadRemoteRssi(g:BluetoothGatt,rssi:Int,status:Int) {
         callbacks.trySend(if(status==0) rssi.coerceIn(-127,0) else 0)
@@ -64,7 +64,8 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
     }
     private fun receive(c:BluetoothGattCharacteristic,data:ByteArray) {
         if(transmitter){
-            if(c.uuid==ctrl(4) && data.decodeToString().startsWith("STATUS:st=")) replies.trySend(data)
+            val msg=data.decodeToString()
+            if(c.uuid==ctrl(4) && (msg.startsWith("STATUS:st=")||msg.startsWith("NET:")||msg.startsWith("W"))) replies.trySend(data)
             return
         }
         if(c.uuid!=statusId || data.isEmpty()) return
@@ -122,13 +123,26 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
         val ok=if(Build.VERSION.SDK_INT>=33) gatt.writeCharacteristic(c,data,type)==0
             else { c.writeType=type;c.value=data;gatt.writeCharacteristic(c) }
         if(!ok) fail("发射板写入失败")
-        expect(4,4000,"发射板写入超时")
+        expect(4,if(c.uuid==ctrl(5))30000L else 4000L,"发射板写入超时")
     }
     private suspend fun checkIdle()=mutex.withLock {
         txWrite(command,"STATUS".encodeToByteArray(),BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
         val reply=withTimeoutOrNull(3500){replies.receive().decodeToString()} ?: fail("未收到发射板状态")
         if(reply.startsWith("STATUS:st=playing")) fail("发射板正在独立播放，请短按板上按键暂停")
         if(!reply.startsWith("STATUS:st=idle;") && !reply.startsWith("STATUS:st=paused;")) fail("发射板状态异常")
+    }
+    val hasNetwork get()=transmitter && gatt.getService(ctrl(1))?.getCharacteristic(ctrl(5))!=null
+    suspend fun network(lines:List<String> = emptyList()):String=mutex.withLock {
+        val setup=checkNotNull(gatt.getService(ctrl(1))?.getCharacteristic(ctrl(5))){"请升级发射板固件"}
+        suspend fun send(c:BluetoothGattCharacteristic,line:String):String{
+            txWrite(c,line.encodeToByteArray(),BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            return withTimeoutOrNull(4000){replies.receive().decodeToString()} ?: fail("网络设置响应超时")
+        }
+        for(line in lines){
+            val expected=if(line=="NETSAVE" || line=="NETOFF")"NET:saved" else "NET:ok"
+            check(send(setup,line)==expected){"配置失败，请检查配对和网络参数"}
+        }
+        send(command,"NET?").also { check(it.startsWith("W")){"网络状态异常"} }
     }
     suspend fun transmit(data:ByteArray)=mutex.withLock {
         txWrite(stream,data,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)

@@ -111,6 +111,10 @@ void handleSerialByte(uint8_t b) {
     serialLine = "";
     line.trim();
     if (line.length() == 0) return;
+    if (line.startsWith("NET") || line.startsWith("SETAP:") || line.startsWith("SETSTA:")) {
+      Serial.println(wifi.command(line,true));
+      return;
+    }
     if (line.startsWith("D9:")) {
       Serial.println(parseEffect(line));
       return;
@@ -360,13 +364,8 @@ void setup() {
   // 串口/上传等解析器
   effectQueue = xQueueCreate(8, EFFECT_FRAME_LEN);
   serialParser.setCallback(forwardTlv);
+  wifi.begin(&storage, &player, queueEffect);
   ble.begin(&storage, &player, &rf, forwardTlv);
-#if ENABLE_WIFI
-  wifi.begin(&storage, &player, forwardTlv);
-  wifi.setNotifyFn([](const char* m){ ble.notify(m); });
-  // 网页 /api/cmd 委托给 BLE/串口同一套命令实现
-  wifi.setCmdFn([](const String& c){ return ble.handleCommand(c); });
-#endif
 
   button.begin(PIN_BUTTON, onButton);
 
@@ -382,30 +381,14 @@ void setup() {
                 storage.getRfInvert() ? 1 : 0, storage.getRfPreamble(),
                 storage.getBrightness());
 #if ENABLE_WIFI
-  Serial.printf("[wifi] AP=%s IP=%s\n", WIFI_AP_SSID_DEFAULT, wifi.apIp().c_str());
+  Serial.println("[wifi] NET? for network status");
 #endif
 #endif
 
-  // 清理旧版内置 demo 预设 (已废弃, 不再内置生成)
-  if (storage.presetExists("demo")) {
-    storage.deletePreset("demo");
+  // A stored show may only start by explicit request.
 #ifdef FIRMWARE_LOG
-    Serial.println("[clean] removed legacy demo preset");
+  Serial.println("[boot] TX idle; autoplay disabled");
 #endif
-  }
-
-  // 上电自动播放: 仅播放用户最后使用的节目 (无则保持空闲)
-  String cur = storage.getCurrentPreset();
-  if (cur.length() > 0 && storage.presetExists(cur)) {
-    player.play(cur);
-#ifdef FIRMWARE_LOG
-    Serial.printf("[auto] play %s\n", cur.c_str());
-#endif
-  } else {
-#ifdef FIRMWARE_LOG
-    Serial.printf("[auto] no preset to autoplay\n");
-#endif
-  }
 }
 
 void loop() {

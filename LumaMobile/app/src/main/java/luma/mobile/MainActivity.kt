@@ -109,7 +109,7 @@ class MainActivity:ComponentActivity(){
     ModalBottomSheet(onDismissRequest=close){
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal=24.dp).padding(bottom=24.dp)){
             Row(verticalAlignment=Alignment.CenterVertically){
-                Text("连接荧光棒",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
+                Text("连接设备",Modifier.weight(1f),style=MaterialTheme.typography.titleLarge,fontWeight=FontWeight.Bold)
                 if(s.scanning){
                     val wave=rememberInfiniteTransition()
                     val radius by wave.animateFloat(0f,1f,infiniteRepeatable(tween(1400)))
@@ -121,6 +121,7 @@ class MainActivity:ComponentActivity(){
                 }
             }
             Spacer(Modifier.height(16.dp))
+            WifiJoin(ble,close)
             s.error?.let { Text(it,color=MaterialTheme.colorScheme.error) }
             if(denied)Text("需要蓝牙权限才能查找附近的设备")
             if(!s.scanning){

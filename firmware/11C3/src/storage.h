@@ -22,11 +22,11 @@ public:
   bool     getLoopPlay();    void setLoopPlay(bool v);
   String   getCurrentPreset(); void setCurrentPreset(const String& name);
 
-#if ENABLE_WIFI
-  String   getApPass();      void setApPass(const String& v);
-  String   getStaSsid();     void setStaSsid(const String& v);
-  String   getStaPass();     void setStaPass(const String& v);
-#endif
+  String network(){return _pref.getString("txnet","0");}
+  bool saveNetwork(const String& v){
+    if(network()==v) return true;
+    return _pref.putString("txnet",v)==v.length() && network()==v;
+  }
 
   // ---- 节目管理 ----
   String sanitizeName(const String& name);
