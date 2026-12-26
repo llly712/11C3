@@ -45,11 +45,28 @@ ESP32-C3 Mini 的 GPIO3 作为 RMT 输出，直接驱动 F113 模块 DATA 引脚
 
 GPIO5 接单按键，另一端接 GND，内部上拉、按下为低；用于短按/双击/长按/超长按的交互控制。可选板载 WS2812 状态灯（本设计中板子无板上灯，代码以 `#ifdef PIN_STATUS_LED` 做兼容保护）。
 
-上位机可通过 USB 串口或 BLE 写入 D9 帧。手机调色与 CSV 的十路场景按区号依次发射，十路一致时使用广播。
+上位机可通过 USB 串口或 BLE 写入 D9 帧。LumaMobile 播放多通道 CSV 时，将所选通道的灯色发送到当前控制范围。
 
 ## App 界面
 
-![App界面](images/App界面截图.jpg)
+以下为天依荧光棒在 Android 模拟器上的运行截图。点击左上角设备名即可切换荧光棒和发射板，也可以先体验模拟设备。
+
+| 荧光棒调色 | 发射板分区控制 | CSV 灯谱编辑 |
+| :---: | :---: | :---: |
+| ![荧光棒与矩形色盘](LumaMobile/screenshots/light.png) | ![控制第 36 区的呼吸灯效](LumaMobile/screenshots/zone.png) | ![选择片段并修改色号、时长和渐变](LumaMobile/screenshots/editor.png) |
+
+<details>
+<summary>查看灯谱播放、白平衡和深色模式下的发射板</summary>
+
+| 灯谱播放 | 白平衡设置 |
+| :---: | :---: |
+| <img src="LumaMobile/screenshots/playing.png" width="260" alt="播放天依应援灯谱"> | <img src="LumaMobile/screenshots/white.png" width="260" alt="白平衡的四个选项"> |
+
+| 发射板 · 待机 | 发射板 · 开灯 |
+| :---: | :---: |
+| <img src="LumaMobile/screenshots/off.png" width="260" alt="待机时指示灯熄灭"> | <img src="LumaMobile/screenshots/on.png" width="260" alt="开灯时蓝色指示灯亮起"> |
+
+</details>
 
 ## 实物图
 
@@ -58,7 +75,7 @@ GPIO5 接单按键，另一端接 GND，内部上拉、按下为低；用于短�
 ## 软件代码
 
 * **固件**位于 `firmware/11C3/`，使用 Arduino ESP32-C3 工程。
-* **安卓 App**：位于 `android/`（源码）与 `apk/11C3_应援.apk`（可直接安装的安卓安装包）。
+* **天依荧光棒** · [LumaMobile 源码与构建说明](LumaMobile/) · [下载正式版](https://github.com/llly712/11C3/releases/latest)
 
 代码外链：[11C3 源码仓库](https://github.com/llly712/11C3)
 
@@ -78,12 +95,13 @@ GPIO5 接单按键，另一端接 GND，内部上拉、按下为低；用于短�
 │       ├── 11C3.ino     # 主程序
 │       ├── src/         # 协议 / 发射 / 存储 / 播放 / BLE / WiFi / 按钮 等模块
 │       └── lib/         # 依赖库 (NimBLE-Arduino, Adafruit_NeoPixel)
-├── android/             # 安卓 App 源码
+├── LumaMobile/          # 天依荧光棒 Android 客户端、测试与截图
+├── android/             # 旧版安卓客户端
 ├── apk/
-│   └── 11C3_应援.apk    # 安卓安装包
+│   └── 11C3_应援.apk    # 旧版安卓安装包
 └── images/
     ├── 实物图.jpg       # 实物图
-    └── App界面截图.jpg  # 安卓 App 界面截图
+    └── App界面截图.jpg  # 旧版安卓客户端截图
 ```
 
 ## 合规说明
@@ -95,7 +113,7 @@ GPIO5 接单按键，另一端接 GND，内部上拉、按下为低；用于短�
 
 ## 更新记录
 
-### 安卓 App
+### 旧版安卓 App
 * **修复色盘颜色与应援棒不一致**：应援棒每通道为 4bit（0-15），只有取值为 17 的倍数时才能原样显示。已将色盘全部改为 4bit 精确色（如 浅天蓝 `#AADDFF`、深海蓝 `#3399DD`、薄荷绿 `#77DDCC`、暖黄 `#FFCC66`、樱粉 `#EE88AA`、薰衣紫 `#AA88FF`），保证「手机上看到的颜色 == 棒子显示的颜色」；
 * **修复单通道操作不生效**：选择单通道颜色、切换闪频功能后未立即下发给设备，现已改为操作后即时下发（需已连接）。
 

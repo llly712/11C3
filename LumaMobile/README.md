@@ -4,9 +4,22 @@
 
 **[下载 1.4.1 安装包](https://github.com/llly712/11C3/releases/download/v1.4.1/LumaMobile-1.4.1.apk)**　·　[发射板与白平衡](发射板与白平衡.md)
 
-| 荧光棒 | 发射板 | 灯谱编辑 |
-| --- | --- | --- |
-| ![荧光棒控制](screenshots/light.png) | ![发射板控制](screenshots/on.png) | ![灯谱编辑](screenshots/editor.png) |
+| 荧光棒调色 | 发射板分区控制 | CSV 灯谱编辑 |
+| :---: | :---: | :---: |
+| ![荧光棒与矩形色盘](screenshots/light.png) | ![控制第 36 区的呼吸灯效](screenshots/zone.png) | ![选择片段并修改色号、时长和渐变](screenshots/editor.png) |
+
+<details>
+<summary>查看灯谱播放、白平衡和深色模式下的发射板</summary>
+
+| 灯谱播放 | 白平衡设置 |
+| :---: | :---: |
+| <img src="screenshots/playing.png" width="260" alt="播放天依应援灯谱"> | <img src="screenshots/white.png" width="260" alt="白平衡的四个选项"> |
+
+| 发射板 · 待机 | 发射板 · 开灯 |
+| :---: | :---: |
+| <img src="screenshots/off.png" width="260" alt="待机时指示灯熄灭"> | <img src="screenshots/on.png" width="260" alt="开灯时蓝色指示灯亮起"> |
+
+</details>
 
 以上为模拟设备运行截图。点击左上角设备名选择真机，也可先体验模拟设备。发射板支持全员、分区和单棒，连接后默认待机。请先核对控制范围，再开灯或播放。仅在获授权的环境使用。
 
