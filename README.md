@@ -1,5 +1,11 @@
 # 11C3 433信号发射板
 
+## Android 客户端 · 天依荧光棒
+
+[下载 LumaMobile 1.4.1 APK](https://github.com/llly712/11C3/releases/download/v1.4.1/LumaMobile-1.4.1.apk) · [源码、截图和构建说明](LumaMobile/) · [发射板与白平衡](LumaMobile/发射板与白平衡.md)
+
+支持 Android 8.0 及以上，可通过蓝牙连接 11C3 发射板和 11C3 V2 荧光棒，进行调色、灯效控制及 CSV 灯谱编辑和播放。没有硬件时，可在设备列表体验模拟设备。下文的 `android/` 和 `apk/` 目录保留原版客户端。
+
 ## 项目简介
 
 本项目是一个面向演唱会应援棒的 **433MHz 无线场控系统**，用一块 ESP32-C3 Mini 当作"发射器"，配合 F113 433MHz 射频模块，把上位机或手机编排好的灯光序列，实时通过 433MHz 协议发送给应援棒。

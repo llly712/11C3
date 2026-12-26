@@ -1,0 +1,4 @@
+pluginManagement { repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google[.]testing.*' } }; mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google { content { includeGroupByRegex 'com[.]android.*'; includeGroupByRegex 'androidx.*'; includeGroupByRegex 'com[.]google.*' } }; mavenCentral() } }
+rootProject.name='LumaMobile'
+include ':app'
