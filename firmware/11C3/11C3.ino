@@ -422,6 +422,7 @@ void loop() {
   if (millis() - lastLog > 5000) {
     lastLog = millis();
 #ifdef FIRMWARE_LOG
+    if (Serial.availableForWrite() < 96 + player.current().length()) return;
     Serial.printf("[st] %s %s bright=%u",
                   player.state() == Player::PLAYING ? "playing" :
                   player.state() == Player::PAUSED ? "paused" : "idle",

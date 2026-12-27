@@ -94,6 +94,7 @@ fun SettingsPage(ble: Ble, pick: () -> Unit) {
                             device.ready -> if(device.battery>=0) "已连接 · ${device.battery}%" else "已连接"
                             else -> device.status
                         },Icons.Outlined.Bluetooth,action=pick)
+                        ModelEntry()
                         Spacer(Modifier.height(20.dp))
                         Group.values().drop(1).forEachIndexed { i,g ->
                             Entry(g.label,icon=icons[i],action={ if(device.ready) group=g else pick() })
@@ -154,8 +155,8 @@ private fun SettingsSession.Toggle(title:String,checked:Boolean,change:(Boolean)
 }
 
 @Composable
-private fun Adjustable(title:String,x:Int,range:IntRange,suffix:String="%",enabled:Boolean=true,
-                       formatted: String?=null,commit:(Int)->Unit) {
+internal fun Adjustable(title:String,x:Int,range:IntRange,suffix:String="%",enabled:Boolean=true,
+                       formatted: String?=null,live:((Int?)->Unit)?=null,commit:(Int)->Unit) {
     var dragging by remember(x) { mutableStateOf<Float?>(null) }
     val haptic = LocalHapticFeedback.current
     val display = dragging?.roundToInt() ?: x
@@ -164,13 +165,14 @@ private fun Adjustable(title:String,x:Int,range:IntRange,suffix:String="%",enabl
             Text(title,Modifier.weight(1f),fontSize=16.sp,color=ink)
             Text(if(dragging==null && formatted!=null) formatted else "$display$suffix",color=muted,fontSize=14.sp)
         }
-        Slider(value=dragging ?: x.toFloat(),onValueChange={dragging=it},
+        Slider(value=dragging ?: x.toFloat(),onValueChange={dragging=it;live?.invoke(it.roundToInt())},
             enabled=enabled,valueRange=range.first.toFloat()..range.last.toFloat(),
             onValueChangeFinished={
                 dragging?.let {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     if(it.roundToInt()!=x || formatted!=null) commit(it.roundToInt())
                 }
+                live?.invoke(null)
                 dragging=null
             })
     }
@@ -262,6 +264,18 @@ private fun SettingsSession.DeviceInfo(d:StickState) {
     Entry("剩余电量",if(d.battery<0) "—" else "${d.battery}%")
     Entry("电池电压",if(d.mv>0) "%.3f V".format(Locale.CHINA,d.mv/1000.0) else "—")
     Entry("充电状态（估算）",when(d.charge){1->"充电中";2->"已充满";else->"未检测到充电"})
+    Section("离线 Wi-Fi 记录")
+    val record=d.scanRecord
+    Entry("读取 BSSID",if(d.simulated)"模拟数据" else if(d.scanCount>0)"${d.scanCount} 个" else "刷新",
+        action={ action { ble.readScan() } })
+    if(record!=null && record.points.isNotEmpty()){
+        Note(if(record.time==0L)"设备未校时" else SimpleDateFormat("yyyy-MM-dd HH:mm:ss",Locale.CHINA).format(Date(record.time*1000)))
+        androidx.compose.foundation.text.selection.SelectionContainer {
+            Column { record.points.sortedByDescending { it.signal }.forEach { ap ->
+                Entry(ap.bssid,"${ap.signal} dBm")
+            } }
+        }
+    } else Note(if(d.scanCount>0)"点击读取最近保存的记录" else "暂无记录。荧光棒断开蓝牙后才会扫描。")
     Section("查找")
     Entry(if(d.finding) "停止查找" else "查找荧光棒",icon=Icons.Outlined.LocationSearching,
         action={ action { ble.find(!d.finding) } })

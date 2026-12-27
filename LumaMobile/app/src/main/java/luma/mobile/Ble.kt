@@ -31,7 +31,12 @@ class Ble(context:Context) {
     private var scanTimeout:Job?=null
     private var session:Job?=null
     private var active:StickGatt?=null
-    private data class Output(val rgb:Int,val word:Int?=null,val txData:ByteArray?=null)
+    private data class Output(val rgb:Int,val word:Int?=null,val txData:ByteArray?=null,val epoch:Long=0,val pulse:Pulse?=null) {
+        fun bytes()=txData?.let { pulse?.applyTo(it) ?: it }
+    }
+    private val pacing=TxPacing()
+    @Volatile private var txEpoch=0L
+    private var settle:Job?=null
     @Volatile private var colors:Channel<Output>?=null
     private val demo=mutableMapOf<Int,ByteArray>()
     private val settings=Mutex()
@@ -147,7 +152,7 @@ class Ble(context:Context) {
                     current.update { it.copy(tx=true,wireless=true,ready=true,status="Wi-Fi 已连接",network=host) }
                     withContext(Dispatchers.IO){
                         while(isActive){
-                            val data=withTimeoutOrNull(1800){frames.receive()}?.txData
+                            val data=withTimeoutOrNull(1800){frames.receive()}?.takeIf{it.epoch==txEpoch}?.bytes()
                             val start=SystemClock.elapsedRealtime()
                             if(data==null)radio.exchange() else radio.exchange(data)
                             delay((110-(SystemClock.elapsedRealtime()-start)).coerceAtLeast(0))
@@ -201,6 +206,8 @@ class Ble(context:Context) {
         prefs.getString("address",null)?.let { connect(it) }
     }
     private fun reset() {
+        settle?.cancel()
+        txEpoch++
         generation++
         runCatching{wifiSocket?.close()}
         wifiSocket=null
@@ -263,7 +270,14 @@ class Ble(context:Context) {
                 }
                 val token=++generation
                 val link=StickGatt { bytes ->
-                    scope.launch { if(generation==token) current.update { Wire.decode(it,bytes) } }
+                    scope.launch {
+                        if(generation==token && active!=null) {
+                            if(bytes.u(0)==0x23) {
+                                val record=runCatching { decodeScan(bytes) }.getOrNull()
+                                current.update { it.copy(scanRecord=record) }
+                            } else current.update { Wire.decode(it,bytes) }
+                        }
+                    }
                 }
                 active=link
                 var reason="连接已断开"
@@ -280,6 +294,10 @@ class Ble(context:Context) {
                         if(!link.transmitter) launch { syncScenes() }
                         else if(link.hasNetwork) launch {
                             while(isActive){
+                                if(pacing.busy(SystemClock.elapsedRealtime()) || current.value.savingNet){
+                                    delay(1000)
+                                    continue
+                                }
                                 val status=link.network()
                                 if(active===link){
                                     val host=status.substringAfter(':')
@@ -294,8 +312,14 @@ class Ble(context:Context) {
                                 val snapshot=current.value
                                 if(snapshot.rf || snapshot.low || snapshot.finding) continue
                                 if(link.transmitter){
-                                    if(frame.txData!=null) link.transmit(frame.txData)
-                                    delay(110)
+                                    var start=0L
+                                    link.transmit {
+                                        // A settings read may have held the GATT lock since dequeue.
+                                        val latest=queue.tryReceive().getOrNull() ?: frame
+                                        start=SystemClock.elapsedRealtime()
+                                        if(latest.epoch==txEpoch && active===link)latest.bytes() else null
+                                    }
+                                    delay(pacing.remaining(start,SystemClock.elapsedRealtime()))
                                     continue
                                 }
                                 val start=SystemClock.elapsedRealtime()
@@ -311,7 +335,7 @@ class Ble(context:Context) {
                         launch {
                             var tick=0
                             while(isActive) {
-                                if(tick%10==0) {
+                                if(tick%10==0 && (!link.transmitter || !pacing.busy(SystemClock.elapsedRealtime()))) {
                                     val signal=link.signal()
                                     if(active===link && signal<0) current.update { it.copy(rssi=signal) }
                                     if(tick>0 && !link.transmitter) readStatus(link,0x16)
@@ -373,17 +397,35 @@ class Ble(context:Context) {
             }
         }
     }
+    internal fun cancelPreview(address:String) {
+        if(current.value.address!=address)return
+        settle?.cancel()
+        txEpoch++
+        colors?.tryReceive()
+    }
     fun setTarget(target:TxTarget){
         if(!current.value.tx)return
+        settle?.cancel()
+        txEpoch++
         colors?.tryReceive()
         current.update { it.copy(target=target,power=false) }
     }
-    fun txUpdate(rgb:Int,fx:Int,level:Int,on:Boolean){
+    internal fun txUpdate(rgb:Int,fx:Int,level:Int,on:Boolean,manual:Boolean=false,pulse:Pulse?=null){
         val s=current.value
         if(!s.tx || !s.ready)return
         current.update{it.copy(rgb=rgb,effect=fx,brightness=level,power=on)}
         if(!s.simulated && (on || s.power)){
-            colors?.trySend(Output(rgb,txData=s.target.packet(rgb,fx,if(on)level else 0)))
+            val queue=colors ?: return
+            val frame=Output(rgb,txData=s.target.packet(rgb,fx,if(on)level else 0),epoch=txEpoch,pulse=pulse)
+            pacing.input(SystemClock.elapsedRealtime())
+            queue.trySend(frame)
+            settle?.cancel()
+            // Only a settled manual colour (motor byte zero) gets one extra
+            // chance over one-way RF. Never repeat a timed score frame.
+            if(manual) settle=scope.launch {
+                delay(230)
+                if(queue===colors && current.value.ready && frame.epoch==txEpoch) queue.trySend(frame)
+            }
         }
     }
     fun color(rgb:Int) = output(Output(rgb and 0xffffff))
@@ -425,6 +467,15 @@ class Ble(context:Context) {
             link.ack(0x28,byteArrayOf(1))
             readStatus(link,0x27,0x25)
             check(!current.value.rf) { "仍由场控接管，请重试" }
+        }
+    }
+    suspend fun readScan()=selected { link ->
+        if(link==null) current.update { it.copy(scanRecord=ScanRecord(System.currentTimeMillis()/1000-600,
+            listOf(AccessPoint("02:00:00:00:00:01",-45),AccessPoint("02:00:00:00:00:02",-68)))) }
+        else {
+            readStatus(link,0x24)
+            if(current.value.scanCount>0) link.ack(0x22,byteArrayOf())
+            else current.update { it.copy(scanRecord=null) }
         }
     }
     suspend fun refresh()=selected { link ->

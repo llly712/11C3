@@ -70,6 +70,7 @@ internal fun ScoreEditor(player:Player,d:ScoreDraft,export:()->Unit) {
     val ch=d.channel
     val rgb=cue.colors[ch]
     var pending by remember(cue,ch) { mutableIntStateOf(rgb) }
+    var liveBrightness by remember(i,cue){mutableStateOf<Int?>(null)}
     var dragging by remember { mutableStateOf(false) }
     var discard by remember { mutableStateOf(false) }
     var duration by remember { mutableStateOf(false) }
@@ -110,7 +111,7 @@ internal fun ScoreEditor(player:Player,d:ScoreDraft,export:()->Unit) {
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 OutlinedTextField(d.title,{d.title=it.take(50)},Modifier.weight(1f),singleLine=true,label={Text("名称")},enabled=!busy)
-                if(score.labels.isNotEmpty() || d.original==null) Box {
+                if(score.labels.isNotEmpty() || d.original==null && score.format==ScoreFormat.RGB) Box {
                     TextButton(onClick={channels=true}){
                         Text(if(score.labels.isEmpty()) "单通道" else "通道 ${score.label(ch)}")
                         Icon(Icons.Outlined.ExpandMore,null)
@@ -124,6 +125,8 @@ internal fun ScoreEditor(player:Player,d:ScoreDraft,export:()->Unit) {
                     }
                 }
             }
+            if(score.format!=ScoreFormat.RGB)Text(if(score.format==ScoreFormat.D8)"D8 · 亮度作用于整段九通道" else "D9 · 导出当前通道",fontSize=13.sp)
+            LivePreview(player,d,pending,liveBrightness)
             EditorTimeline(d,pending)
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text("片段 ${i+1} / ${score.cues.size}",Modifier.weight(1f),fontWeight=FontWeight.Medium)
@@ -149,7 +152,7 @@ internal fun ScoreEditor(player:Player,d:ScoreDraft,export:()->Unit) {
                     Column(Modifier.width(72.dp).clip(RoundedCornerShape(14.dp)).clickable {d.go(n)}
                         .then(if(n==i) Modifier.border(2.dp,MaterialTheme.colorScheme.primary,RoundedCornerShape(14.dp)) else Modifier)
                         .padding(5.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                        Box(Modifier.fillMaxWidth().height(29.dp).background(ink(color),RoundedCornerShape(9.dp)))
+                        Box(Modifier.fillMaxWidth().height(29.dp).background(ink(score.cues[n].lit(color)),RoundedCornerShape(9.dp)))
                         val span=score.span(n)
                         Text(if(span<1000) "${span}ms" else "${span/1000.0}s",fontSize=12.sp,maxLines=1)
                     }
@@ -168,6 +171,16 @@ internal fun ScoreEditor(player:Player,d:ScoreDraft,export:()->Unit) {
                     d.change(score.replaceCue(i,cue.copy(fadeMask=cue.fadeMask xor bit)))
                 },enabled=i<score.cues.lastIndex && !busy)
             }
+            key(i,cue) {
+            Adjustable("片段亮度",cue.brightness,0..100,enabled=!busy,live={liveBrightness=it}){ value ->
+                if(value!=cue.brightness)d.change(score.replaceCue(i,cue.copy(brightness=value)))
+            }
+            if(score.format!=ScoreFormat.D8) Adjustable("起点短振",cue.vibration,0..100,enabled=!busy,
+                formatted=if(cue.vibration==0)"关闭" else null){ value ->
+                if(value!=cue.vibration)d.change(score.replaceCue(i,cue.copy(vibration=value,hold=false)))
+            }
+            }
+            if(cue.vibration>0) Text("仅发射板播放时短振一次，需开启棒端场控振动。",fontSize=12.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
             key(i,ch) {
                 HexColorRow(pending,enabled=!busy){ color ->
                     d.preview=false
@@ -209,7 +222,7 @@ private fun EditorTimeline(d:ScoreDraft,pending:Int) {
     val strip=remember(data,channel,pending,d.index) {
         List(150){ k ->
             val ms=(data.duration.toLong()*k/150).toInt()
-            ink(if(data.index(ms)==d.index && pending!=data.cues[d.index].colors[channel]) pending else data.color(ms,channel))
+            ink(if(data.index(ms)==d.index && pending!=data.cues[d.index].colors[channel]) data.cues[d.index].lit(pending) else data.color(ms,channel))
         }
     }
     val fraction=d.cursor.toFloat()/data.duration
@@ -228,7 +241,7 @@ private fun EditorTimeline(d:ScoreDraft,pending:Int) {
             activeTrackColor=Color.Transparent,inactiveTrackColor=Color.Transparent))
     }
     Row(verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(32.dp).background(ink(if(pending!=data.cues[d.index].colors[channel]) pending
+        Box(Modifier.size(32.dp).background(ink(if(pending!=data.cues[d.index].colors[channel]) data.cues[d.index].lit(pending)
             else data.color(d.cursor,channel)),CircleShape))
         Text("  ${clockLabel(d.cursor)} / ${clockLabel(data.duration)}",fontSize=13.sp,modifier=Modifier.weight(1f))
         FilledTonalButton(onClick={d.preview=!d.preview},contentPadding=PaddingValues(horizontal=14.dp)){

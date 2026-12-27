@@ -60,6 +60,7 @@ internal class SettingsSession(val ble: Ble, private val scope: CoroutineScope) 
             connected()
             if(group == Group.Root || group == Group.Info || group == Group.Power || group == Group.Radio)
                 ble.refresh()
+            if(group==Group.Info) ble.readScan()
             val values = group.keys.associateWith { read(it) }.toMutableMap()
             val optional=when(group) {
                 Group.Light -> listOf(0x3a)

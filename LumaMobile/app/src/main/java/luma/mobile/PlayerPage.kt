@@ -53,6 +53,8 @@ fun PlayerPage(player:Player, connect:()->Unit) {
         ScoreEditor(player,draft) { export.launch(draft.title.ifBlank { "新灯谱" }+".csv") }
         return
     }
+    var generate by remember { mutableStateOf(false) }
+    if(generate){Generator(player){generate=false};return}
     val songs = remember(player.library) {
         player.library.sortedWith(compareByDescending<Song> { it.favorite }.thenBy { it.id in demoScores })
     }
@@ -68,11 +70,17 @@ fun PlayerPage(player:Player, connect:()->Unit) {
                     Text("新建")
                 }
             }
+            OutlinedButton({player.stop();generate=true},Modifier.fillMaxWidth(),enabled=!player.loading){
+                Text("自动生成灯谱  ·  音乐与图片")
+            }
             if (player.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             val device by player.state.collectAsState()
             if(device.tx) Text("发射板 · "+device.target.label,
                 color=MaterialTheme.colorScheme.primary,fontSize=14.sp)
-            Spacer(Modifier.height(26.dp))
+            if(player.score.format!=ScoreFormat.RGB)Text(player.score.format.name+
+                if(device.tx && player.score.format==ScoreFormat.D8)" · 发射板按所选通道转为 D9 播放" else "",
+                fontSize=13.sp,color=MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(18.dp))
             Row(verticalAlignment=Alignment.CenterVertically) {
                 AnimatedContent(player.current.title,Modifier.weight(1f),label="曲名") {
                     Text(it,fontSize=22.sp,fontWeight=FontWeight.Medium,maxLines=1,overflow=TextOverflow.Ellipsis)

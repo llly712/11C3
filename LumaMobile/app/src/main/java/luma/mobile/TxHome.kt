@@ -49,7 +49,7 @@ private val effects=listOf("常亮","呼吸","双闪","彩虹","心跳","慢闪"
     var level by remember(s.brightness){mutableFloatStateOf(s.brightness.toFloat())}
     fun update(rgb:Int=s.rgb,fx:Int=s.effect,brightness:Int=s.brightness,on:Boolean=s.power){
         if(player.playing || player.rgb!=null) player.stop()
-        ble.txUpdate(rgb,fx,brightness,on)
+        ble.txUpdate(rgb,fx,brightness,on,manual=true)
     }
     BoxWithConstraints(Modifier.fillMaxSize()){
         val h=maxHeight
@@ -110,6 +110,7 @@ private val effects=listOf("常亮","呼吸","双闪","彩虹","心跳","慢闪"
         }
         Text("切换范围会暂停发送，原范围的灯棒保持上次效果。",color=MaterialTheme.colorScheme.onSurfaceVariant)
         NetworkSettings(ble,s,player)
+        ModelEntry()
         Text("灯谱由手机实时发送。发射板没有灯棒回执，实际灯色请以现场为准。",color=MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(pick,Modifier.fillMaxWidth()){Text("切换设备")}
     }

@@ -1,14 +1,14 @@
 # 11C3 发射板 Wi-Fi 接口
 
-适用于 11C3 发射板 1.5 及对应的 [LumaMobile](LumaMobile/) 客户端。未配网时默认关闭 Wi-Fi，已保存的网络在正常重启后恢复。上电不自动播放、不主动发射。蓝牙、USB 保持可用。热点和路由器模式二选一，不开放旧版网页控制台、UDP 或远程管理命令。
+适用于 11C3 发射板 1.5、1.6 及对应的 [LumaMobile](LumaMobile/) 客户端。未配网时默认关闭 Wi-Fi，已保存的网络在正常重启后恢复。上电不自动播放、不主动发射。蓝牙、USB 保持可用。热点和路由器模式二选一，不开放旧版网页控制台、UDP 或远程管理命令。
 
 ## 固件升级
 
-1. 仅适用于 **ESP32-C3 发射板**。请勿刷入荧光棒。先备份现有 Flash，确认串口与分区表。下载 [1.5 发布文件](https://github.com/llly712/11C3/releases/tag/v1.5)，对照 SHA256SUMS.txt 验证文件。
-2. `11C3-TX-D9-v1.5-app-0x10000.bin` 仅包含应用分区，适用于已有兼容引导程序、4 MB 默认分区且当前启动分区为 app0 的板子。app0 偏移为 0x10000，大小为 0x140000。请勿写入 0x0 或执行全片擦除。以下命令使用 esptool 5，替换 COMx 为实际端口。
+1. 仅适用于 **ESP32-C3 发射板**。请勿刷入荧光棒。先备份现有 Flash，确认串口与分区表。下载 [1.6 发布文件](https://github.com/llly712/11C3/releases/tag/v1.6)，对照 SHA256SUMS.txt 验证文件。
+2. `11C3-TX-D9-v1.6-app-0x10000.bin` 仅包含应用分区，适用于已有兼容引导程序、4 MB 默认分区且当前启动分区为 app0 的板子。app0 偏移为 0x10000，大小为 0x140000。请勿写入 0x0 或执行全片擦除。以下命令使用 esptool 5，替换 COMx 为实际端口。
 
    ```powershell
-   esptool --chip esp32c3 --port COMx write-flash 0x10000 11C3-TX-D9-v1.5-app-0x10000.bin
+   esptool --chip esp32c3 --port COMx write-flash 0x10000 11C3-TX-D9-v1.6-app-0x10000.bin
    ```
 
 3. 空白板请按 [Arduino CLI 构建说明](D9.md#构建) 从源码构建，使用对应开发板的完整上传流程。分区布局不同或启动分区不明确时请先核实，避免覆盖现有数据。

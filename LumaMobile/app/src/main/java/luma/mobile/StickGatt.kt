@@ -21,7 +21,7 @@ private val statusId = UUID.fromString("3276776f-6c66-616d-756c-000000000003")
 private val cccd = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
 /** One instance per connection. Never reuse callbacks across attempts. */
-internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCallback() {
+internal class StickGatt(private val notification:(ByteArray)->Unit): BluetoothGattCallback() {
     var transmitter=false
         private set
     private lateinit var stream:BluetoothGattCharacteristic
@@ -50,6 +50,8 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
     override fun onDescriptorWrite(g:BluetoothGatt,d:BluetoothGattDescriptor,status:Int) {
         if(status==0 && d.uuid==cccd) callbacks.trySend(3) else abort("订阅失败")
     }
+    private val mtuResult=CompletableDeferred<Unit>()
+    override fun onMtuChanged(g:BluetoothGatt,mtu:Int,status:Int) { mtuResult.complete(Unit) }
     override fun onCharacteristicWrite(g:BluetoothGatt,c:BluetoothGattCharacteristic,status:Int) {
         if(status==0 && (c.uuid==command.uuid || transmitter && (c.uuid==txFrame || c.uuid==ctrl(5)))) callbacks.trySend(4) else abort("蓝牙写入失败")
     }
@@ -70,8 +72,8 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
         }
         if(c.uuid!=statusId || data.isEmpty()) return
         when(data.u(0)) {
-            0x31 -> if(data.size==5) battery(data)
-            0x23 -> return // unsolicited location report
+            0x31 -> if(data.size==5) notification(data)
+            0x23 -> notification(data)
             else -> if(Wire.acceptsReply(data.u(0)) && !replies.trySend(data).isSuccess) abort("荧光棒响应异常")
         }
     }
@@ -99,6 +101,9 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
         val service=gatt.getService(if(transmitter)ctrl(1) else stickService) ?: fail("未发现兼容的 11C3 服务")
         if(transmitter) stream=gatt.getService(txService)?.getCharacteristic(txFrame) ?: fail("缺少发射服务")
         command=service.getCharacteristic(if(transmitter)ctrl(2) else commandId) ?: fail("不支持控制")
+        if(!transmitter && gatt.requestMtu(128)) {
+            withTimeoutOrNull(4000){mtuResult.await()} ?: fail("蓝牙数据长度协商超时")
+        }
         stage("正在订阅状态")
         val status=service.getCharacteristic(if(transmitter)ctrl(4) else statusId) ?: fail("不支持状态通知")
         val descriptor=status.getDescriptor(cccd) ?: fail("缺少通知服务")
@@ -144,7 +149,8 @@ internal class StickGatt(private val battery:(ByteArray)->Unit): BluetoothGattCa
         }
         send(command,"NET?").also { check(it.startsWith("W")){"网络状态异常"} }
     }
-    suspend fun transmit(data:ByteArray)=mutex.withLock {
+    suspend fun transmit(latest:()->ByteArray?)=mutex.withLock {
+        val data=latest() ?: return@withLock
         txWrite(stream,data,BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE)
     }
     suspend fun signal():Int=mutex.withLock {

@@ -8,13 +8,19 @@
 
 ## Android 客户端 · 天依荧光棒
 
-[下载 LumaMobile 1.5 APK](https://github.com/llly712/11C3/releases/download/v1.5/LumaMobile-1.5.apk) · [源码、截图和构建说明](LumaMobile/) · [发射板与白平衡](LumaMobile/发射板与白平衡.md)
+[下载 LumaMobile 1.6 APK](https://github.com/llly712/11C3/releases/download/v1.6/LumaMobile-1.6.apk) · [源码、截图和构建说明](LumaMobile/) · [发射板与白平衡](LumaMobile/发射板与白平衡.md)
 
 支持 Android 8.0 及以上。荧光棒使用蓝牙，发射板可选蓝牙或本地 Wi-Fi。控制页支持调色、灯效和分区，灯谱页可新建、编辑和播放 CSV。没有硬件也可以体验模拟设备。
 
-### 1.5 新增发射板 Wi-Fi
+### 1.6 · 从音乐和图片生成灯谱
 
-1. [下载公开版发射板固件](https://github.com/llly712/11C3/releases/download/v1.5/11C3-TX-D9-v1.5-app-0x10000.bin)，核对[固件升级说明](WIFI.md#固件升级)。仅安装 App 不会升级发射板。
+打开 **灯谱 → 自动生成灯谱**，选择本地音频或视频，选一张图片提取主色，或直接输入色号。可生成 D9、D8 或通用 RGB CSV。选中片段后可调整亮度和起点短振，打开「设备预览」即可边改边看。D8 没有独立振动字段。公开版发射板仍使用 D9 发送。
+
+在 **设置 → 设备信息** 查看荧光棒保存的最近一批 BSSID、信号强度和时间。常规生成完全离线，可选模型配色的数据范围见[使用说明](LumaMobile/#自动生成灯谱)。
+
+### 发射板 Wi-Fi
+
+1. [下载公开版发射板固件](https://github.com/llly712/11C3/releases/download/v1.6/11C3-TX-D9-v1.6-app-0x10000.bin)，核对[固件升级说明](WIFI.md#固件升级)。仅安装 App 不会升级发射板。
 2. 首次用蓝牙连接发射板，进入「设置 → Wi-Fi」，选择开热点或连接 2.4 GHz 路由器。设好 Wi-Fi 密码和独立连接码，保存后保持供电至少 15 秒。
 3. 手机连到发射板热点或同一路由器。在设备列表选择「通过 Wi-Fi 连接发射板」，填写板端 IP 和连接码。接入后默认待机，先确认控制范围再开灯。
 
@@ -22,7 +28,7 @@
 | :---: | :---: | :---: |
 | ![创建热点](LumaMobile/screenshots/hotspot.png) | ![网络状态](LumaMobile/screenshots/saved.png) | ![输入地址和连接码](LumaMobile/screenshots/join.png) |
 
-[Wi-Fi 配网与 TCP 接口](WIFI.md) · [D9 灯帧与串口、蓝牙接口](D9.md) · [全部发布文件](https://github.com/llly712/11C3/releases/tag/v1.5)
+[Wi-Fi 配网与 TCP 接口](WIFI.md) · [D9 灯帧与串口、蓝牙接口](D9.md) · [全部发布文件](https://github.com/llly712/11C3/releases/tag/v1.6)
 
 ## 项目简介
 
@@ -129,6 +135,11 @@ GPIO5 接单按键，另一端接 GND，内部上拉、按下为低；用于短�
 * 涉及 433MHz 射频发射，请遵守当地无线电管理法规；
 * **严禁**用于未经授权的演出、集会、现场干扰或任何商业用途；
 * 请勿利用本项目干扰他人设备或从事违法违规活动；由此产生的一切后果由使用者自行承担。
+
+## 1.6 更新记录
+
+- Android 支持本地节拍分析、图片取色、自选模型配色、片段亮度和短振、设备实时预览，以及读取荧光棒离线 Wi-Fi 记录。
+- 连续拖动优先发送最新颜色，减少蓝牙状态查询干扰。发射板在 USB 日志缓冲区不足时跳过周期状态和发射调试日志，避免未打开串口监视器时发射变慢。
 
 ## 1.5 更新记录
 

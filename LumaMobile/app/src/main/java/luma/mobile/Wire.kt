@@ -2,7 +2,21 @@ package luma.mobile
 
 data class StickDevice(val name:String, val address:String, val rssi:Int,val tx:Boolean=false)
 
+data class AccessPoint(val bssid:String,val signal:Int)
+data class ScanRecord(val time:Long,val points:List<AccessPoint>)
+internal fun decodeScan(data:ByteArray):ScanRecord {
+    require(data.size>=6 && data.u(0)==0x23)
+    val n=data.u(5)
+    require(n<=8 && data.size==6+7*n)
+    return ScanRecord((0..3).sumOf { data.u(1+it).toLong() shl (8*it) },
+        List(n){i ->
+            val start=6+i*7
+            AccessPoint((0..5).joinToString(":"){data.u(start+it).toString(16).padStart(2,'0').uppercase()},data[start+6].toInt())
+        })
+}
+
 data class StickState(
+    val scanRecord:ScanRecord?=null,val scanCount:Int=-1,
     val name:String="选择荧光棒", val address:String="", val ready:Boolean=false,
     val simulated:Boolean=false, val status:String="未连接", val error:String?=null,
     val scanning:Boolean=false, val devices:List<StickDevice> = emptyList(),
@@ -60,7 +74,7 @@ internal object Wire {
             }
             0x24 -> {
                 require(data.size==16)
-                state.copy(epoch=(0..3).sumOf { data.u(1+it).toLong() shl (8*it) })
+                state.copy(scanCount=data.u(15),epoch=(0..3).sumOf { data.u(1+it).toLong() shl (8*it) })
             }
             0x25 -> {
                 require(data.size==11 && data.u(8)<=100 && data.u(3)<=1 && data.u(4)<=4)

@@ -165,7 +165,9 @@ bool RmtOok::sendFieldFrame(const uint8_t* data, size_t len, uint8_t repeat, uin
     if (r + 1 < repeat) delay(20);   // 帧间约 20ms 低电平
   }
 #ifdef FIRMWARE_LOG
-  Serial.printf("[rf] field len=%u bits=%u us=%u rep=%u ok=%d\r\n", len, totalBits, bitUs, repeat, ok);
+  // A closed USB monitor must not block transmission when the log buffer fills.
+  if (Serial.availableForWrite() >= 96)
+    Serial.printf("[rf] field len=%u bits=%u us=%u rep=%u ok=%d\r\n", len, totalBits, bitUs, repeat, ok);
 #endif
   return ok;
 }

@@ -4,7 +4,11 @@ import java.io.Reader
 import kotlin.math.roundToInt
 
 internal data class Cue(val at: Int, val colors: IntArray, val duration: Int = 0,
-    val functions:IntArray = IntArray(colors.size), val fadeMask:Int = 0)
+    val functions:IntArray = IntArray(colors.size), val fadeMask:Int = 0,
+    val brightness:Int=100,val vibration:Int=0,val hold:Boolean=false) {
+    init { require(brightness in 0..100 && vibration in 0..100) }
+    fun lit(rgb:Int)=mixRgb(0,rgb,brightness/100.0)
+}
 
 internal class Playhead(private var lastNanos: Long) {
     private var fractionalMs = 0.0
@@ -23,7 +27,7 @@ internal class Playhead(private var lastNanos: Long) {
     }
 }
 
-internal class Score(val cues: List<Cue>, val duration: Int, val labels:List<Int> = emptyList()) {
+internal class Score(val cues: List<Cue>, val duration: Int, val labels:List<Int> = emptyList(),val format:ScoreFormat=ScoreFormat.RGB) {
     val channels = cues.first().colors.size
 
     fun index(ms:Int):Int {
@@ -37,7 +41,11 @@ internal class Score(val cues: List<Cue>, val duration: Int, val labels:List<Int
         return lo-1
     }
 
-    fun color(ms: Int, channel: Int): Int {
+    fun color(ms:Int,channel:Int):Int {
+        val i=index(ms)
+        return if(i<0) 0 else cues[i].lit(rawColor(ms,channel))
+    }
+    fun rawColor(ms: Int, channel: Int): Int {
         val i = index(ms)
         if (i < 0) return 0
         val cue = cues[i]
@@ -105,6 +113,13 @@ internal object ScoreCsv {
         val labels = (0..9).filter { "ch${it}_red" in header }
         val functions = labels.map { col("ch${it}_function") }
         val fade = col("fade_mask")
+        val level=col("brightness_pct","亮度百分比")
+        val pulse=col("vibration_pct","振动百分比")
+        val motor=col("motor_level")
+        val hold=col("motor_hold")
+        val singleFunction=col("function")
+        val protocol=col("protocol")
+        var format:ScoreFormat?=null
         val channels = when {
             multi -> labels.map { i ->
                 listOf("red","green","blue").map { col("ch${i}_$it") }
@@ -134,12 +149,26 @@ internal object ScoreCsv {
                     })
                 }
                 val effects = IntArray(colors.size) { i ->
-                    val j = functions.getOrNull(i) ?: -1
+                    val j = functions.getOrNull(i) ?: singleFunction
                     if (j < 0) 0 else fields[j].toInt().also { require(it in 0..15) }
                 }
-                events += Cue(ms.roundToInt(),colors,len,effects,if (fade<0) 0 else fields[fade].toInt())
+                val rowFormat=when(fields.getOrNull(protocol)?.uppercase()){
+                    "D8"->ScoreFormat.D8
+                    "D9"->ScoreFormat.D9
+                    else->ScoreFormat.RGB
+                }
+                require(format==null || format==rowFormat)
+                format=rowFormat
+                val motorPct=when {
+                    rowFormat==ScoreFormat.D8 -> 0
+                    pulse>=0 -> fields[pulse].toInt()
+                    motor>=0 -> (fields[motor].toInt().also{require(it in 0..15)}*100.0/15).roundToInt()
+                    else -> 0
+                }
+                events += Cue(ms.roundToInt(),colors,len,effects,if (fade<0) 0 else fields[fade].toInt(),
+                    if(level<0)100 else fields[level].toInt(),motorPct,hold>=0 && fields[hold]=="1")
             } catch (e: RuntimeException) {
-                throw IllegalArgumentException("第 ${row.index + 1} 行时间或颜色无效", e)
+                throw IllegalArgumentException("第 ${row.index + 1} 行时间、颜色或百分比无效", e)
             }
         }
         if (numeric) add(first)
@@ -150,7 +179,7 @@ internal object ScoreCsv {
         val tail = last.duration.takeIf { it > 0 }
             ?: events.getOrNull(events.size - 2)?.let { (last.at - it.at).takeIf { gap -> gap > 0 } }
             ?: 1000
-        Score(events, last.at + tail, labels)
+        Score(events, last.at + tail, labels,format ?: ScoreFormat.RGB)
     }
 }
 

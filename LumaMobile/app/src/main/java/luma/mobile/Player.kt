@@ -14,7 +14,7 @@ import java.util.UUID
 
 internal data class Song(val id:String, val title:String, val favorite:Boolean = false, val channel:Int = 0)
 
-class Player(context:Context, private val ble:Ble) {
+class Player(context:Context, internal val ble:Ble) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private val prefs = app.getSharedPreferences("scores",Context.MODE_PRIVATE)
@@ -41,6 +41,8 @@ class Player(context:Context, private val ble:Ble) {
         private set
     private var job:Job? = null
     private var sent:Int? = null
+    private var lastCue=-1
+    private var pulse:Pulse?=null
     private var session:String? = null
     private val service = Intent(app,ScoreService::class.java)
     private var seeking = false
@@ -83,11 +85,12 @@ class Player(context:Context, private val ble:Ble) {
     }
     internal fun export(uri:Uri,data:Score) {
         if (loading) return
+        val track=draft?.channel ?: current.channel
         scope.launch {
             loading=true
             try {
                 withContext(Dispatchers.IO) {
-                    requireNotNull(app.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { data.encode(it,true) }
+                    requireNotNull(app.contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use { data.encode(it,true,track) }
                 }
                 message="已导出 CSV"
             } catch (e:Exception) {
@@ -115,6 +118,7 @@ class Player(context:Context, private val ble:Ble) {
     internal fun favorite(song:Song) = save(song.copy(favorite=!song.favorite))
     internal fun channel(channel:Int) {
         save(current.copy(channel=channel))
+        lastCue=score.index(position)
         if (playing) send()
     }
     private fun saveIds() {
@@ -198,21 +202,30 @@ class Player(context:Context, private val ble:Ble) {
     private fun send() {
         val s = state.value
         if (!playing || !s.ready || (!s.power && !s.tx) || s.rf || s.low || s.finding || s.address != session) return
+        val index=score.index(position)
+        val entering=index!=lastCue
+        if(entering){
+            pulse?.cancel()
+            lastCue=index
+            pulse=if(s.tx && !seeking && position<score.duration) score.cues.getOrNull(index)?.vibration?.takeIf{it>0}?.let(::Pulse) else null
+        }
         val color = mixRgb(0,score.color(position,current.channel),level / 100.0)
         if(!s.tx && score.labels.isNotEmpty()) {
             val function=score.cues.getOrNull(score.index(position))?.functions?.getOrNull(current.channel) ?: 0
             val word=Wire.d8Word(color,function)
             rgb=Wire.d8Color(word)
             ble.scoreFrame(color,function)
-        } else if (sent != color) {
+        } else if (sent != color || entering && pulse!=null) {
             rgb = color
-            if(s.tx) ble.txUpdate(color,0,s.brightness,true) else ble.color(color)
+            if(s.tx) ble.txUpdate(color,0,s.brightness,true,pulse=pulse) else ble.color(color)
             sent = color
         }
     }
     internal fun seek(ms:Int, dragging:Boolean) {
+        pulse?.cancel()
         seeking = dragging
         position = ms.coerceIn(0,score.duration)
+        lastCue=score.index(position)
         if (playing) send()
     }
     internal fun play() {
@@ -237,7 +250,7 @@ class Player(context:Context, private val ble:Ble) {
         }
         if (!s.power && !s.tx) ble.power(true)
         session = s.address
-        if (position == score.duration) position = 0
+        if (position == score.duration) { position = 0;lastCue=-1 }
         playing = true
         sent = null
         job = scope.launch(Dispatchers.Default) {
@@ -256,7 +269,9 @@ class Player(context:Context, private val ble:Ble) {
             while (isActive) {
                 withContext(Dispatchers.Main.immediate) {
                     val now = SystemClock.elapsedRealtimeNanos()
+                    val previous=position
                     position = clock.advance(now,position,speed,score.duration,repeat,seeking)
+                    if(!seeking && position<previous) lastCue=-1
                     if (!seeking) {
                         send()
                         if (position == score.duration && !repeat) pause()
@@ -269,6 +284,7 @@ class Player(context:Context, private val ble:Ble) {
         }
     }
     internal fun pause() {
+        pulse?.cancel()
         playing = false
         job?.cancel()
         job = null
@@ -279,6 +295,7 @@ class Player(context:Context, private val ble:Ble) {
     }
     fun stop() {
         pause()
+        lastCue=-1
         position = 0
         session = null
         rgb = null

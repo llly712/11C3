@@ -1,5 +1,17 @@
 package luma.mobile
 
+internal class Pulse(private val percent:Int) {
+    private val unused=java.util.concurrent.atomic.AtomicBoolean(true)
+    fun cancel(){ unused.set(false) }
+    fun applyTo(bytes:ByteArray):ByteArray {
+        if(percent==0 || !unused.compareAndSet(true,false)) return bytes
+        return bytes.clone().also {
+            it[11]=(motorLevel(percent) shl 4).toByte()
+            it[14]=(2..13).sumOf { n -> it.u(n) }.toByte()
+        }
+    }
+}
+
 data class TxTarget(val kind:Int=0,val id:Int=0){
     init { require(kind in 0..2 && id in 0..65535 && (kind!=0 || id==0)) }
     val label get()=when(kind){1->"分区 $id";2->"单棒 %04X".format(id);else->"全部荧光棒"}
