@@ -1,5 +1,11 @@
 # 11C3 433信号发射板
 
+## Windows 客户端 · LumaWindows
+
+[下载 Windows x64 安装版和便携版](https://github.com/llly712/11C3/releases/tag/windows-v0.1.3) · [源码与构建说明](LumaWindows/) · [自动生成 CSV 工具](tools/lightdemo/)
+
+支持 USB、蓝牙和发射板 Wi-Fi。可编辑灯谱时间轴和片段振动，使用本地图片取色或可选的大模型设计灯光，导出普通 RGB、D8 或 D9 CSV。
+
 ## Android 客户端 · 天依荧光棒
 
 [下载 LumaMobile 1.5 APK](https://github.com/llly712/11C3/releases/download/v1.5/LumaMobile-1.5.apk) · [源码、截图和构建说明](LumaMobile/) · [发射板与白平衡](LumaMobile/发射板与白平衡.md)

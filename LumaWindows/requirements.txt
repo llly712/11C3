@@ -1,0 +1,8 @@
+PySide6-Essentials==6.12.1
+PySide6-Addons==6.12.1
+bleak==3.1.0
+pyserial==3.5
+numpy>=2.3,<3
+soundfile==0.14.0
+scipy>=1.15,<2
+Pillow>=11,<14

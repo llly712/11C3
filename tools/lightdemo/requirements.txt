@@ -1,0 +1,7 @@
+flask
+gunicorn
+numpy
+scipy
+soundfile
+Pillow
+matplotlib

@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>灯效生成器</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>灯效生成器</h1>
+  <p class="sub">csv生成</p>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. 素材</h2>
+    <label class="file">歌曲 (mp3/wav)<input type="file" id="audio" accept="audio/*"></label>
+    <label class="file">封面图 (取色用，可选)<input type="file" id="image" accept="image/*"></label>
+    <label class="field">歌词 (可选，带 [mm:ss] 时间戳更好)
+      <textarea id="lyrics" rows="4" placeholder="[04:12.05]在这里寻找你的踪迹&#10;[04:13.122]等待着你&#10;[04:14.646]寻找着那风中飞散的回忆……"></textarea>
+    </label>
+    <button id="analyze" class="primary">分析歌曲</button>
+    <div id="status" class="status"></div>
+  </section>
+
+  <section class="card hidden" id="pick">
+    <h2>2. 选颜色</h2>
+    <p class="hint" id="durline"></p>
+    <div class="swatches" id="palette"></div>
+    <div class="addrow">
+      <input type="color" id="custom" value="#66ccff">
+      <button id="addcolor" class="ghost">加这个颜色</button>
+      <button id="clearcolor" class="ghost">清空</button>
+    </div>
+    <p class="hint">已选：</p>
+    <div class="swatches" id="chosen"></div>
+
+    <h2>3. 生成</h2>
+    <label class="check"><input type="checkbox" id="useai" checked> 让 AI 在这些颜色里设计（不勾=规则版）</label>
+    <button id="gen" class="primary">生成灯效</button>
+    <div id="gstatus" class="status"></div>
+  </section>
+
+  <section class="card hidden" id="result">
+    <h2>4. 效果</h2>
+    <div class="player">
+      <button id="play" class="play">▶</button>
+      <div class="boxwrap">
+        <div id="colorbox" class="colorbox"></div>
+        <div class="boxinfo"><span id="clock">0.0s</span> <span id="hex">#000000</span></div>
+      </div>
+    </div>
+    <audio id="audioel" preload="auto"></audio>
+    <a id="dl" class="primary dl" href="#">下载 csv</a>
+    <div id="seclist" class="seclist"></div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
